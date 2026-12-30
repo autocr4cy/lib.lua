@@ -1,7 +1,4 @@
--- Vector3 UI | Rounded panels and single-stroke neon outlines
--- Menu key: Delete by default. Change it in Settings.
--- CreateWindow accepts ShowConfigTab = false to omit the built-in settings tab.
--- Original library: https://github.com/autocr4cy/Vector3
+--> Vector3 ui lib modified <--
 local InputService=game:GetService('UserInputService');
 local TextService=game:GetService('TextService');
 local CoreGui=game:GetService('CoreGui');
@@ -17,7 +14,7 @@ local ProtectGui=protectgui or (syn and syn.protect_gui) or (function() end);
 
 local Environment=(getgenv and getgenv()) or _G;
 local ScreenGui=Instance.new('ScreenGui');
-ScreenGui.Name='ReferenceUI';
+ScreenGui.Name='Vector3';
 ScreenGui.ResetOnSpawn=false;
 ProtectGui(ScreenGui);
 
