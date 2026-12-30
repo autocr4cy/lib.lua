@@ -836,6 +836,7 @@ do
 					return false;
 				end
 				local Key=KeyPicker.Value;
+				if Key == 'MouseButtonX1' or Key == 'MouseButtonX2' then return KeyPicker.Held == true end;
 				if Key == 'MB1' or Key == 'MB2' then
 					return Key == 'MB1' and InputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
 						or Key == 'MB2' and InputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2);
@@ -892,6 +893,8 @@ do
 						Key='MB1';
 					elseif Input.UserInputType == Enum.UserInputType.MouseButton2 then
 						Key='MB2';
+					elseif Input.UserInputType.Name == 'MouseButtonX1' or Input.UserInputType.Name == 'MouseButtonX2' then
+						Key=Input.UserInputType.Name;
 					end; if not Key then return end; Break=true; Picking=false; Library.PickingKey=false; DisplayLabel.Text=Key; KeyPicker.Value=Key;
 					KeyPicker:Update();
 					Library:SafeCallback(KeyPicker.ChangedCallback, Input.KeyCode or Input.UserInputType)
@@ -903,6 +906,7 @@ do
 				ModeSelectOuter.Visible=true;
 			end;
 		end); local function MatchesKey(Input, Key)
+			if Key == 'MouseButtonX1' or Key == 'MouseButtonX2' then return Input.UserInputType.Name == Key end;
 			if Key == 'MB1' then return Input.UserInputType == Enum.UserInputType.MouseButton1 end;
 			if Key == 'MB2' then return Input.UserInputType == Enum.UserInputType.MouseButton2 end;
 			return Input.UserInputType == Enum.UserInputType.Keyboard and Input.KeyCode.Name == Key;
@@ -914,20 +918,8 @@ do
 				Library:SafeCallback(KeyPicker.Callback, true);
 			end;
 			if (not Picking) then
-				if KeyPicker.Mode == 'Toggle' then
-					local Key=KeyPicker.Value;
-					if Key == 'MB1' or Key == 'MB2' then
-						if Key == 'MB1' and Input.UserInputType == Enum.UserInputType.MouseButton1
-						or Key == 'MB2' and Input.UserInputType == Enum.UserInputType.MouseButton2 then
-							KeyPicker.Toggled=not KeyPicker.Toggled
-							KeyPicker:DoClick()
-						end;
-					elseif Input.UserInputType == Enum.UserInputType.Keyboard then
-						if Input.KeyCode.Name == Key then
-							KeyPicker.Toggled=not KeyPicker.Toggled;
-							KeyPicker:DoClick()
-						end;
-					end;
+				if KeyPicker.Mode == 'Toggle' and MatchesKey(Input, KeyPicker.Value) then
+					KeyPicker.Toggled=not KeyPicker.Toggled; KeyPicker:DoClick()
 				end;
 				KeyPicker:Update();
 			end;
@@ -2216,13 +2208,15 @@ local function BuildConfigTab(Window)
 	Library.ToggleKeybind=C.MenuKey;
 	C.Watermark=Menu:AddToggle('__v3_watermark', { Text='Watermark', Default=Library.WatermarkVisible ~= false,
 		Callback=function(V) if not Library.ApplyingConfig then Library:SetWatermarkVisibility(V) end end });
+	C.KeybindList=Menu:AddToggle('__v3_keylist', { Text='Keybinds list', Default=Library.ShowKeybindList,
+		Callback=function(V) if not Library.ApplyingConfig then Library:SetKeybindListVisible(V) end end });
 	C.Width=Menu:AddSlider('__v3_width', { Text='Menu width', Default=math.clamp(Library.MenuSize.X, 400, 1200), Min=400, Max=1200, Rounding=0,
 		Callback=function(V) if not Library.ApplyingConfig then Library:SetMenuSize(V, Library.MenuSize.Y) end end });
 	C.Height=Menu:AddSlider('__v3_height', { Text='Menu height', Default=math.clamp(Library.MenuSize.Y, 350, 1100), Min=350, Max=1100, Rounding=0,
 		Callback=function(V) if not Library.ApplyingConfig then Library:SetMenuSize(Library.MenuSize.X, V) end end });
 	Menu:AddButton('Unload UI', function() Library:Unload() end);
 	local Name=Profiles:AddTextbox('__v3_name', { Text='Config name', Default='default' });
-	local Selected=Profiles:AddDropdown('__v3_selected', { Text='Config', Values=ProfileNames(), AllowNull=true });
+	local Selected=Profiles:AddDropdown('__v3_selected', { Text='Config', Values=ProfileNames(), AllowNull=true }); C.Selected=Selected;
 	local function Report(Ok, Message)
 		Library:Notify(Message or (Ok and 'Done' or 'Config action failed'), 3);
 	end; local function SelectProfile(ProfileName)
@@ -2234,16 +2228,16 @@ local function BuildConfigTab(Window)
 		if Ok then SelectProfile(ProfileName) end;
 		Report(Ok, Message);
 	end);
-	Profiles:AddButton('Save selected', function()
+	Profiles:AddButton('Save Config', function()
 		local Ok, Message=Library:CreateConfig(Selected.Value, true);
 		if Ok then SelectProfile(Selected.Value) end;
 		Report(Ok, Message);
 	end);
-	Profiles:AddButton('Load selected', function() Report(Library:LoadConfig(Selected.Value)) end);
-	Profiles:AddButton('Delete selected', function()
+	Profiles:AddButton('Load Config', function() Report(Library:LoadConfig(Selected.Value)) end);
+	Profiles:AddButton('Delete Config', function()
 		local Ok, Message=Library:DeleteConfig(Selected.Value); if Ok then Selected:SetValue(nil); SelectProfile() end; Report(Ok, Message);
 	end);
-	Profiles:AddButton('Refresh config list', function()
+	Profiles:AddButton('Refresh Config List', function()
 		local Ok, Message=Library:RefreshConfigs(); if Ok then Selected:SetValue(nil); SelectProfile() end; Report(Ok, Message);
 	end);
 	Profiles:AddButton('Set autoload', function()
@@ -2295,9 +2289,6 @@ local function BuildConfigTab(Window)
 	C.Neon=Appearance:AddToggle('__v3_neon', {
 		Text='Neon glow outlines', Default=Library.NeonGlow,
 		Callback=function(Value) if not Library.ApplyingConfig then Library:SetNeonGlow(Value) end end,
-	}); C.KeybindList=Appearance:AddToggle('__v3_keylist', {
-		Text='Toggle keybind list', Default=Library.ShowKeybindList,
-		Callback=function(Value) if not Library.ApplyingConfig then Library:SetKeybindListVisible(Value) end end,
 	}); C.Accent=Appearance:AddTextbox('__v3_accent', {
 		Text='Accent hex (press Enter)', Default='#' .. Library.BaseAccentColor:ToHex(), Finished=true,
 		Callback=function(Value)
@@ -2359,6 +2350,179 @@ function Library:StopStatusWatermark()
 end;
 
 
+
+-- Optional, reusable interface controls. Game-specific behavior belongs in callbacks.
+Library.StandardValues={}; Library.StandardControls={}; Library.StandardListeners={};
+
+function Library:OnStandardChanged(Callback)
+	assert(type(Callback) == 'function', 'Expected a callback');
+	table.insert(Library.StandardListeners, Callback);
+	return function()
+		local Index=table.find(Library.StandardListeners, Callback);
+		if Index then table.remove(Library.StandardListeners, Index) end;
+	end;
+end;
+
+local function StandardChanged(Id, Value)
+	Library.StandardValues[Id]=Value;
+	for _, Callback in ipairs(Library.StandardListeners) do
+		Library:SafeCallback(Callback, Id, Value);
+	end;
+end;
+
+function Library:BuildStandardControls(Window)
+	if Window.StandardControlsBuilt then return end;
+	Window.StandardControlsBuilt=true;
+	local function Tab(Name)
+		return Window.Tabs[Name] or Window:AddTab(Name);
+	end;
+	local function Toggle(Box, Id, Text, Default, Key, Feature)
+		local Info={ Text=Text, Default=Default == true, Callback=function(V) StandardChanged(Id, V) end };
+		local Control;
+		if Key and Feature then
+			Info.FeatureKeybind=Key; Info.FeatureMode='Hold';
+			Info.OnFeatureKeybind=function(V) StandardChanged(Id .. '_Active', V) end;
+			Control=Box:AddToggleWithFeatureKeybind(Id, Info);
+		elseif Key then
+			Info.Keybind=Key; Control=Box:AddToggleWithKeybind(Id, Info);
+		else Control=Box:AddToggle(Id, Info) end;
+		Library.StandardControls[Id]=Control; Library.StandardValues[Id]=Control.Value;
+		return Control;
+	end;
+	local function Drop(Box, Id, Text, Values, Multi, Default)
+		local Control=Box:AddDropdown(Id, { Text=Text, Values=Values, Multi=Multi == true, AllowNull=#Values == 0,
+			Default=Default or (Multi and {} or Values[1]),
+			Callback=function(V) StandardChanged(Id, V) end });
+		Library.StandardControls[Id]=Control; Library.StandardValues[Id]=Control.Value; return Control;
+	end;
+	local function Input(Box, Id, Text, Default)
+		local Control=Box:AddTextbox(Id, { Text=Text, Default=Default or '', Finished=true,
+			Callback=function(V) StandardChanged(Id, V) end });
+		Library.StandardControls[Id]=Control; Library.StandardValues[Id]=Control.Value; return Control;
+	end;
+	local function Slider(Box, Id, Text, Min, Max, Default, Rounding)
+		local Control=Box:AddSlider(Id, { Text=Text, Min=Min, Max=Max, Default=Default, Rounding=Rounding,
+			Callback=function(V) StandardChanged(Id, V) end });
+		Library.StandardControls[Id]=Control; Library.StandardValues[Id]=Control.Value; return Control;
+	end;
+	local function Color(Box, Id, Text, Default)
+		local Label=Box:AddLabel(Text);
+		Label:AddColorPicker(Id, { Default=Default, Callback=function(V) StandardChanged(Id, V) end });
+		Library.StandardControls[Id]=Options[Id]; Library.StandardValues[Id]=Default;
+	end;
+	local function ColoredToggle(Box, Id, Text)
+		local Control=Toggle(Box, Id, Text, false);
+		Control:AddColorPicker(Id .. '_Color', { Default=Color3.fromRGB(246, 170, 214),
+			Callback=function(V) StandardChanged(Id .. '_Color', V) end });
+		Library.StandardValues[Id .. '_Color']=Color3.fromRGB(246, 170, 214);
+	end;
+	local Parts={ 'Head', 'UpperTorso', 'LowerTorso', 'HumanoidRootPart', 'LeftUpperArm', 'LeftLowerArm',
+		'LeftHand', 'RightUpperArm', 'RightLowerArm', 'RightHand', 'LeftUpperLeg', 'LeftLowerLeg',
+		'LeftFoot', 'RightUpperLeg', 'RightLowerLeg', 'RightFoot' };
+	local Aim=Tab('Aiming'); local A=Aim:AddLeftGroupbox('Aim Assist');
+	Toggle(A, 'AimEnabled', 'Enabled', false, 'F', true);
+	Slider(A, 'AimFOV', 'FOV', 0, 1000, 100, 0); Input(A, 'AimPrediction', 'Prediction', '0');
+	Toggle(A, 'AimResolver', 'Resolver'); Toggle(A, 'AimUnlock', 'Unlock on flag');
+	Drop(A, 'AimFlags', 'Flags', { 'Knocked', 'Grabbed', 'Vehicle', 'Wall', 'Forcefield', 'Sit' }, true);
+	Drop(A, 'AimPrimary', 'Primary Hitscan', Parts, false, 'Head');
+	Toggle(A, 'AimClosestPoint', 'Closest Point');
+	Drop(A, 'AimPriority', 'Hitscan Priority Type', { 'Closest Point', 'Closest Part', 'Primary', 'Randomized' });
+	Drop(A, 'AimMethod', 'Method Type', { 'Camera', 'Mouse', 'Memory' });
+	Toggle(A, 'AimSmoothing', 'Smoothing'); Input(A, 'AimSmoothingVelocity', 'Smoothing Velocity', '0');
+	local S=Aim:AddRightGroupbox('Bullet Redirection');
+	Toggle(S, 'SilentEnabled', 'Silent aim', false, 'G', false);
+	Toggle(S, 'SilentUseKey', 'Use Key', false, 'H', true);
+	Slider(S, 'SilentFOV', 'FOV', 0, 1000, 100, 0);
+	Drop(S, 'SilentPredictionSystem', 'Prediction System', { 'Default' });
+	Input(S, 'SilentPrediction', 'Prediction', '0');
+	for _, Item in ipairs({ { 'SilentAutoPrediction', 'Auto Prediction' }, { 'SilentBypass', 'Bypass Aimviewer' },
+		{ 'SilentAntiGround', 'Anti Ground Shots' }, { 'SilentResolver', 'Resolver' }, { 'SilentUnlock', 'Unlock on Flag' } }) do
+		Toggle(S, Item[1], Item[2]);
+	end;
+	Drop(S, 'SilentFlags', 'Flags', { 'Knocked', 'Grabbed', 'Vehicle', 'Wall', 'Visible', 'Forcefield' }, true);
+	Drop(S, 'SilentPrimary', 'Primary Hitscan', Parts, true, { 'Head' });
+	Toggle(S, 'SilentClosestPoint', 'Closest Point');
+	Drop(S, 'SilentHitscanType', 'Hitscan Type', { 'Closest Point', 'Closest Part', 'Default' });
+	Drop(S, 'SilentRandomized', 'Hitscan Randomized', Parts, true);
+	local T=Aim:AddRightGroupbox('Triggerbot');
+	Toggle(T, 'TriggerEnabled', 'Triggerbot', false, 'T', true);
+	Toggle(T, 'TriggerIgnoreKey', 'Ignore Key'); Toggle(T, 'TriggerInterval', 'Interval');
+	Slider(T, 'TriggerIntervalValue', 'Value', 0, 1, 0, 2);
+	Toggle(T, 'TriggerPredict', 'Predict'); Input(T, 'TriggerPrediction', 'Prediction', '0');
+	Drop(T, 'TriggerKeyMode', 'Keybind Mode', { 'Hold', 'Toggle' });
+	local TriggerBind=Options.TriggerEnabled_FeatureKeybind;
+	Options.TriggerKeyMode:OnChanged(function(Mode) TriggerBind:SetValue({ TriggerBind.Value, Mode }) end);
+	local MouseLabel=T:AddLabel('Mousebind');
+	MouseLabel:AddKeyPicker('TriggerMouseBind', { Default='MB2', Mode='Toggle', Text='Triggerbot mouse',
+		Modes={ 'Toggle' }, Callback=function(V) if Toggles.TriggerEnabled.Value then StandardChanged('TriggerMouseActive', V) end end });
+	local MouseChoice=Drop(T, 'TriggerMouseButton', 'Mouse button', { 'MouseButtonX2', 'MouseButtonX1', 'Mouse2', 'Mouse1' }, false, 'Mouse2');
+	local MouseNames={ Mouse1='MB1', Mouse2='MB2' };
+	MouseChoice:OnChanged(function(V)
+		Options.TriggerMouseBind:SetValue({ MouseNames[V] or V, 'Toggle' });
+	end);
+	Drop(T, 'TriggerHitscanType', 'Hitscan Type', { 'Closest Point', 'Closest Part', 'Default', 'Randomized' });
+	Drop(T, 'TriggerRandomized', 'Randomized Hitscan', Parts, true);
+	local Rage=Tab('Rage'); local RageBox=Rage:AddLeftGroupbox('Rage');
+	RageBox:AddLabel('Rage settings');
+	local RageOptions=Rage:AddRightGroupbox('Options'); RageOptions:AddLabel('Additional options');
+	local Visual=Tab('Visuals'); local R=Visual:AddLeftGroupbox('Raid Awareness');
+	Toggle(R, 'RaidEnabled', 'Enabled', false, 'J', true);
+	for _, Item in ipairs({ { 'Box', 'Box' }, { 'Health', 'Health Bar' }, { 'Armor', 'Armor Bar' },
+		{ 'Name', 'Name' }, { 'Skeleton', 'Skeleton' }, { 'Chams', 'Chams' }, { 'Tracer', 'Tracer' },
+		{ 'Arrows', 'Arrows' }, { 'Points', 'Points' } }) do ColoredToggle(R, 'Raid' .. Item[1], Item[2]) end;
+	local B=Visual:AddLeftGroupbox('Bullet Redirection');
+	Toggle(B, 'VisualSilentFOV', 'FOV Circle'); Toggle(B, 'VisualSilentFilled', 'Filled');
+	Slider(B, 'VisualSilentTransparency', 'Transparency', 0, 1, 0.5, 2);
+	Slider(B, 'VisualSilentThickness', 'Thickness', 0, 1, 1, 2);
+	Drop(B, 'VisualSilentType', 'FOV Type', { 'Circle', 'Square', 'Triangle', 'Box FOV' });
+	Toggle(B, 'VisualSilentRGB', 'RGB');
+	Color(B, 'VisualSilentNoTarget', 'Circle Color: No Target', Color3.fromRGB(246, 170, 214));
+	Color(B, 'VisualSilentTarget', 'Circle Color: Has Target', Color3.fromRGB(255, 80, 100));
+	Toggle(B, 'VisualSilentOutline', 'FOV Circle Outline');
+	Drop(B, 'VisualSilentPosition', 'FOV Circle Position', { 'Mouse', 'Mobile' });
+	ColoredToggle(B, 'VisualSnapline', 'Snapline'); Toggle(B, 'TargetGUIEnabled', 'Target GUI');
+	Drop(B, 'TargetGUIPosition', 'Target GUI', { 'Middle', 'Bottom', 'Left Corner', 'Right Corner' });
+	local function VisualFOV(Name, Prefix, HasColor, Outside)
+		local Box=Visual:AddRightGroupbox(Name);
+		if HasColor then ColoredToggle(Box, Prefix .. 'Circle', 'FOV Circle') else Toggle(Box, Prefix .. 'Circle', 'FOV Circle') end;
+		Toggle(Box, Prefix .. 'Filled', 'Filled');
+		Slider(Box, Prefix .. 'Transparency', 'Transparency', 0, 1, 0.5, 2);
+		Slider(Box, Prefix .. 'Thickness', 'Thickness', 0, 1, 1, 2);
+		Drop(Box, Prefix .. 'Type', 'FOV Type', { 'Circle', 'Square', 'Triangle' });
+		Toggle(Box, Prefix .. 'RGB', 'RGB'); Toggle(Box, Prefix .. 'UseFOV', 'Use_Fov');
+		if Outside then Toggle(Box, Prefix .. 'Outside', 'uisable_Outside_Fov') end;
+	end;
+	VisualFOV('Aim Assist', 'VisualAim', true, true); VisualFOV('Triggerbot', 'VisualTrigger', false, false);
+	local Utility=Tab('Utility'); local Simple=Utility:AddLeftGroupbox('Simplicity');
+	for _, Name in ipairs({ 'Rejoin', 'Join Another Server', 'Clear Dev Console' }) do
+		Simple:AddButton(Name, function() StandardChanged('UtilityAction', Name) end);
+	end;
+	Toggle(Simple, 'DisableSit', 'Disable Sit');
+	local Buy=Utility:AddLeftGroupbox('Autobuy'); Toggle(Buy, 'AutoBuy', 'Auto Buy');
+	Drop(Buy, 'AutoBuyThings', 'Auto Buy Things', { 'Armor', 'Food', 'DB', 'Rev', 'Tac', 'Shotgun', 'Silencer',
+		'Glock', 'Flintlock', 'Deagle', 'Rifle' }, true);
+	local Inv=Utility:AddRightGroupbox('Inventory Organizer');
+	local Sort=Drop(Inv, 'InventorySort', 'Sort', {}, true);
+	local Inventory=Drop(Inv, 'InventoryTools', 'Inventory', {}, false, nil);
+	local List={};
+	local function UpdateSort() Sort:SetValues(List); Sort:SetValue({}); end;
+	Inv:AddButton('Add to List', function()
+		local V=Inventory.Value; if V and not table.find(List, V) then table.insert(List, V); UpdateSort() end;
+	end);
+	Inv:AddButton('Remove from List', function()
+		local I=table.find(List, Inventory.Value); if I then table.remove(List, I); UpdateSort() end;
+	end);
+	Inv:AddButton('Refresh Dropdown', function() StandardChanged('RefreshInventory', true) end);
+	Inv:AddButton('Clear List', function() table.clear(List); UpdateSort() end);
+	Inv:AddButton('Remove Useless', function() StandardChanged('RemoveUseless', true) end);
+	function Library:SetInventoryTools(Names)
+		assert(type(Names) == 'table', 'Expected a list of tool names');
+		Inventory:SetValues(Names); Inventory:SetValue(nil);
+	end;
+	if not Library.Configs.Profiles.Default then Library:CreateConfig('Default') end;
+	local Selected=Library.ConfigControls.Selected;
+	if Selected then Selected:SetValues(ProfileNames()); Selected:SetValue('Default') end;
+end;
 
 function Library:CreateWindow(...)
 	local Arguments={ ... }
@@ -2736,6 +2900,7 @@ function Library:CreateWindow(...)
 		BuildConfigTab(Window); Window.ConfigOnly=Config.StandardTabs == false;
 		if Config.StandardTabs ~= false then Window.Tabs.Settings:ShowTab() end;
 	end;
+	if Config.StandardTabs ~= false and Config.StandardControls ~= false then Library:BuildStandardControls(Window) end;
 	if not Library.AutoloadScheduled then
 		Library.AutoloadScheduled=true;
 		task.defer(function() Library:LoadAutoloadConfig() end);
