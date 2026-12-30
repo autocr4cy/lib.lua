@@ -40,7 +40,7 @@ local Library={
 	OpenedFrames={}; DependencyBoxes={}; Signals={}; ScreenGui=ScreenGui; GlowAnimation=true;
 	GlowMode='Wave'; GlowEffects={}; NeonGlow=true; NeonStrokes=setmetatable({}, { __mode='k' });
 	Keybinds={}; ShowKeybindList=true; Options=Options; Toggles=Toggles;
-	CornersEnabled=true; Corners=setmetatable({}, { __mode='k' }); AnimationsEnabled=true; Logs={}; MenuSize=Vector2.new(500, 750);
+	CornersEnabled=false; Corners=setmetatable({}, { __mode='k' }); AnimationsEnabled=true; Logs={}; MenuSize=Vector2.new(500, 750);
 };
 
 -- Compute rainbow colors only when callers read them.
@@ -101,11 +101,9 @@ function Library:Create(Class, Properties)
 		if Property ~= 'Parent' then Object[Property]=Value end;
 	end;
 	if Class == 'Frame' and Object.BackgroundTransparency < 1 then
-		local Corner=Instance.new('UICorner'); Corner.CornerRadius=UDim.new(0, Library.CornersEnabled and 7 or 0);
-		Library.Corners[Corner]=7; Corner.Parent=Object;
 		if Object.BorderSizePixel > 0 then
 			local Stroke=Instance.new('UIStroke'); Stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;
-			Stroke.LineJoinMode=Enum.LineJoinMode.Round; Stroke.Thickness=Object.BorderSizePixel;
+			Stroke.LineJoinMode=Enum.LineJoinMode.Miter; Stroke.Thickness=Object.BorderSizePixel;
 			UpdateBorderStroke(Object, Stroke); Object.BorderSizePixel=0; Stroke.Parent=Object;
 			Stroke.Destroying:Connect(function() Library.NeonStrokes[Stroke]=nil end);
 			Object:GetPropertyChangedSignal('BorderColor3'):Connect(function() UpdateBorderStroke(Object, Stroke) end);
@@ -114,11 +112,9 @@ function Library:Create(Class, Properties)
 	if Properties.Parent then Object.Parent=Properties.Parent end; return Object;
 end;
 
+-- Kept for compatibility with existing scripts and saved profiles.
 function Library:SetCornersEnabled(Enabled)
-	Library.CornersEnabled=not not Enabled;
-	for Corner, Radius in pairs(Library.Corners) do
-		Corner.CornerRadius=UDim.new(0, Library.CornersEnabled and Radius or 0);
-	end;
+	Library.CornersEnabled=false;
 end;
 
 function Library:SetAnimationsEnabled(Enabled)
@@ -2197,8 +2193,6 @@ local function BuildConfigTab(Window)
 	local Tab=Window:AddTab('Settings'); Window.Tabs.Config=Tab;
 	local Menu=Tab:AddLeftGroupbox('Menu'); local Appearance=Tab:AddLeftGroupbox('Theme');
 	local Profiles=Tab:AddRightGroupbox('Config'); local Integrations=Tab:AddRightGroupbox('Extra'); local C=Library.ConfigControls;
-	C.Corners=Menu:AddToggle('__v3_corners', { Text='Rounded corners', Default=Library.CornersEnabled,
-		Callback=function(V) if not Library.ApplyingConfig then Library:SetCornersEnabled(V) end end });
 	C.Motion=Menu:AddToggle('__v3_motion', { Text='Smooth animations', Default=Library.AnimationsEnabled,
 		Callback=function(V) if not Library.ApplyingConfig then Library:SetAnimationsEnabled(V) end end });
 	C.MenuKey=Menu:AddKeybind('__v3_menu_key', { Text='UI keybind', Default='Delete', Mode='Toggle', NoUI=true, KeyboardOnly=true });
@@ -2550,7 +2544,7 @@ function Library:CreateWindow(...)
 	Library.WindowHolder=Outer;
 	Library.MenuSize=Vector2.new(Config.Size.X.Offset, Config.Size.Y.Offset);
 	Library:MakeDraggable(Outer, 32); local Stroke=Instance.new('UIStroke'); Stroke.Name='NeonGlow';
-	Stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border; Stroke.LineJoinMode=Enum.LineJoinMode.Round;
+	Stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border; Stroke.LineJoinMode=Enum.LineJoinMode.Miter;
 	Stroke.Parent=Outer; local Gradient=Instance.new('UIGradient'); Gradient.Parent=Stroke;
 	local Effect={ Stroke=Stroke, Gradient=Gradient };
 	Library.GlowEffects[Outer]=Effect;
@@ -2920,3 +2914,4 @@ Library:GiveSignal(Players.PlayerRemoving:Connect(OnPlayerChange));
 Library:StartStatusWatermark();
 Environment.Library=Library
 return Library
+
